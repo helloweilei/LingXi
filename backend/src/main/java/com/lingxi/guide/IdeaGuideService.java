@@ -223,7 +223,8 @@ public class IdeaGuideService {
                 ? exactWords
                 : deriveTarget(answers.getOrDefault("length", ""));
         NovelDtos.CreateReq createReq = new NovelDtos.CreateReq(
-                title, limit(premise, 1000), limit(answers.getOrDefault("genre", ""), 30), targetWords, null, null);
+                title, limit(premise, 1000), limit(answers.getOrDefault("genre", ""), 30), targetWords, null, null,
+                null);
         NovelDtos.VO novel = novelService.create(user, createReq);
         Long novelId = novel.id();
 

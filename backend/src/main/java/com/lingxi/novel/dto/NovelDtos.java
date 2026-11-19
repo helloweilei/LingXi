@@ -15,6 +15,7 @@ public final class NovelDtos {
             @Size(max = 1000) String description,
             @Size(max = 100) String genre,
             Integer targetWords,
+            Integer plannedChapters,
             String coverColor,
             String languageStyle) {
     }
@@ -31,6 +32,7 @@ public final class NovelDtos {
             @Size(max = 100) String genre,
             @Size(max = 20) String status,
             Integer targetWords,
+            Integer plannedChapters,
             String coverColor,
             @Size(max = 500) String coverUrl,
             @Size(max = 2000, message = "封面提示词最长 2000 字") String coverPrompt,
@@ -45,7 +47,7 @@ public final class NovelDtos {
         /** 链式构建器：新增字段只需在此处补一行，调用点无需改动 */
         public static final class Builder {
             private String title, description, genre, status, coverColor, coverUrl, coverPrompt;
-            private Integer targetWords;
+            private Integer targetWords, plannedChapters;
             private String authorName, outline, languageStyle;
 
             public Builder title(String v) {
@@ -70,6 +72,11 @@ public final class NovelDtos {
 
             public Builder targetWords(Integer v) {
                 this.targetWords = v;
+                return this;
+            }
+
+            public Builder plannedChapters(Integer v) {
+                this.plannedChapters = v;
                 return this;
             }
 
@@ -104,19 +111,21 @@ public final class NovelDtos {
             }
 
             public UpdateReq build() {
-                return new UpdateReq(title, description, genre, status, targetWords, coverColor,
+                return new UpdateReq(title, description, genre, status, targetWords, plannedChapters, coverColor,
                         coverUrl, coverPrompt, authorName, outline, languageStyle);
             }
         }
     }
 
     public record VO(Long id, String title, String description, String genre, String status,
-                     Integer targetWords, Long wordCount, String coverColor, String coverUrl, String languageStyle,
+                     Integer targetWords, Integer plannedChapters, Long wordCount, String coverColor,
+                     String coverUrl, String languageStyle,
                      Long chapterCount, LocalDateTime createdAt, LocalDateTime updatedAt) {
     }
 
     public record DetailVO(Long id, String title, String description, String genre, String status,
-                           Integer targetWords, Long wordCount, String coverColor, String coverUrl, String outline,
+                           Integer targetWords, Integer plannedChapters, Long wordCount, String coverColor,
+                           String coverUrl, String outline,
                            String languageStyle, String coverPrompt, String authorName,
                            Long chapterCount, LocalDateTime createdAt, LocalDateTime updatedAt) {
     }

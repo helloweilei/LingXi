@@ -16,6 +16,8 @@ export interface Novel {
   genre: string;
   status: string;
   targetWords: number | null;
+  /** 计划完结章数：全书总章数的人工权威设定；AI 生成时据此判断进度与收线；null=未设定 */
+  plannedChapters: number | null;
   wordCount: number;
   coverColor: string;
   coverUrl: string | null;

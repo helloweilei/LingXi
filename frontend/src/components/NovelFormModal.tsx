@@ -193,6 +193,21 @@ export default function NovelFormModal({ open, editing, onClose, onSaved, outlin
           />
         </Form.Item>
         <Form.Item
+          name="plannedChapters"
+          label="计划完结章数"
+          tooltip="全书打算写多少章的人工设定。设定后，AI 生成大纲/正文时会明确知道「第几章 / 共几章、还剩几章」，临近结局自动进入收线阶段（不再开新支线、回收伏笔、铺垫终局），最后一章自动执行完结规划——这是长篇能正常完结的关键。留空则按当前规划行数推断（边写边加规划时会导致 AI 永远不收尾）。填 0 或清空表示取消设定。"
+        >
+          <InputNumber
+            style={{ width: '100%' }}
+            min={0}
+            max={10000}
+            step={10}
+            placeholder="例如：120（可随时调整）"
+            formatter={(v) => `${v}`}
+            parser={(v) => Number(v ?? 0) as any}
+          />
+        </Form.Item>
+        <Form.Item
           name="languageStyle"
           label="语言风格"
           tooltip="可多选，也可直接输入自定义文风描述（不限字数），输入后按回车添加"

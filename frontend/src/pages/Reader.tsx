@@ -107,6 +107,19 @@ export default function Reader() {
       >
         <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate(`/novel/${chapter.novelId}`)} />
         <span style={{ fontSize: 15, fontWeight: 600, color: '#3a3a52' }}>{novel?.title ?? ''}</span>
+        <span
+          style={{
+            fontSize: 13,
+            color: '#6a5acd',
+            fontWeight: 600,
+            whiteSpace: 'nowrap',
+            background: 'rgba(106, 92, 205, 0.08)',
+            borderRadius: 10,
+            padding: '2px 10px',
+          }}
+        >
+          第 {chapter.chapterOrder} 章
+        </span>
         <span className="muted" style={{ fontSize: 12 }}>
           共 {list.length} 章
         </span>
@@ -140,7 +153,7 @@ export default function Reader() {
             {chapter.title}
           </h1>
           <div className="muted" style={{ fontSize: 13, margin: '12px 0 0' }}>
-            本章字数：{(chapter.wordCount ?? 0).toLocaleString()}字 · 更新时间：
+            第 {chapter.chapterOrder} 章 · 本章字数：{(chapter.wordCount ?? 0).toLocaleString()}字 · 更新时间：
             {dayjs(chapter.updatedAt).format('MM-DD')}
           </div>
           <div style={{ borderTop: '1px solid #f0f0f5', margin: '24px 0 28px' }} />

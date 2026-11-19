@@ -180,6 +180,23 @@ export default function Editor() {
           icon={<ArrowLeftOutlined />}
           onClick={() => navigate(`/novel/${chapter?.novelId ?? ''}`)}
         />
+        {chapter?.chapterOrder != null && (
+          <Tooltip title="当前章节序号（按全书章节顺序）">
+            <span
+              style={{
+                fontSize: 13,
+                color: '#6a5acd',
+                fontWeight: 600,
+                whiteSpace: 'nowrap',
+                background: 'rgba(106, 92, 205, 0.08)',
+                borderRadius: 10,
+                padding: '2px 10px',
+              }}
+            >
+              第 {chapter.chapterOrder} 章
+            </span>
+          </Tooltip>
+        )}
         <Tooltip title="这里改名只影响本章，不回写章节大纲；若之后重新生成正文，章节标题会以「章节大纲」页的名字为准">
           <Input
             value={title}

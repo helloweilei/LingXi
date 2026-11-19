@@ -54,11 +54,14 @@ type WriteTarget =
 export default function OutlineTab({
   novelId,
   targetWords,
+  plannedChapters,
   onChanged,
 }: {
   novelId: number;
   /** 全书目标字数：用于估算「一键从零规划」的建议章节数 */
   targetWords?: number | null;
+  /** 计划完结章数：全书总章数的人工权威设定；AI 生成时据此判定进度与终章（null=未设定） */
+  plannedChapters?: number | null;
   /** 正文/章节数据变化后通知父组件刷新字数统计与章节列表 */
   onChanged?: () => void;
 }) {
@@ -624,7 +627,8 @@ export default function OutlineTab({
         `/api/ai/novels/${novelId}/outlines/${item.outlineId}/${
           append ? "write-continue" : "write"
         }`,
-        { totalChapters: items.length, authorNote: note.trim() || undefined },
+        // 总章数不再由前端传：后端按「计划完结章数 > 规划行数」统一判定进度与终章
+        { authorNote: note.trim() || undefined },
         {
           onDelta: (d) => setWriteText((t) => t + d),
         },
@@ -687,7 +691,8 @@ export default function OutlineTab({
         setWriteText("");
         await streamSse(
           `/api/ai/novels/${novelId}/outlines/${it.outlineId}/write`,
-          { totalChapters: targets.length, authorNote: note.trim() || undefined },
+          // 总章数不再由前端传（规划行数会漂移）：后端按「计划完结章数 > 规划行数」统一判定进度与终章
+          { authorNote: note.trim() || undefined },
           {
             onDelta: (d) => setWriteText((t) => t + d),
           },
@@ -809,6 +814,32 @@ export default function OutlineTab({
           </Tooltip>
         </Space>
       </div>
+      {/* 完结进度：计划完结章数是 AI 判断「何时收尾」的唯一权威依据，必须让作者随时看到偏差 */}
+      {items.length > 0 && plannedChapters != null && plannedChapters > 0 && (
+        <Alert
+          type={items.length > plannedChapters ? "error" : items.length >= plannedChapters - 5 ? "warning" : "info"}
+          showIcon
+          style={{ marginBottom: 12 }}
+          message={
+            <span>
+              完结进度：已规划 <b>{items.length}</b> 章 / 计划完结 <b>{plannedChapters}</b> 章
+              {items.length > plannedChapters
+                ? `，已超出 ${items.length - plannedChapters} 章——超出计划后 AI 不会进入收线（终章判定以计划为准），请删除多余的规划行，或到「编辑信息」调大计划完结章数`
+                : items.length >= plannedChapters - 5
+                  ? `，还剩 ${plannedChapters - items.length} 章就到计划完结——AI 已进入收线阶段，将回收伏笔、铺垫终局`
+                  : `，还剩 ${plannedChapters - items.length} 章`}
+            </span>
+          }
+        />
+      )}
+      {items.length > 0 && (plannedChapters == null || plannedChapters <= 0) && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message="尚未设定「计划完结章数」：AI 只能按当前规划行数推断总章数，边写边加规划会导致 AI 永远不收尾（写到几十万字仍无完结迹象）。请到「编辑信息」设定本书计划写多少章。"
+        />
+      )}
       {running && task && (
         <Alert
           type="info"

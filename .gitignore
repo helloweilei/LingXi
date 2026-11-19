@@ -19,3 +19,6 @@ frontend/dist/
 Thumbs.db
 *.log
 gui-test-screenshots/
+
+# 本地手工构建环境（无 Maven 的后端编译/测试工作区）
+.lingxi-build/

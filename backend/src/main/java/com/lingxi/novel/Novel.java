@@ -39,6 +39,15 @@ public class Novel {
     @Column(name = "target_words")
     private Integer targetWords;
 
+    /**
+     * 计划完结章数：全书总章数的人工权威设定（可空）。
+     * 大纲/正文生成链路的进度感知（第 X / Y 章）、临近收线指令与终章判定都以此为准；
+     * 为空时才回退到「当前规划行数」——边写边加规划行会让该兜底值漂移，
+     * 导致 AI 永远认为还剩很多章而不收尾（历史事故：几十万字无法完结）。
+     */
+    @Column(name = "planned_chapters")
+    private Integer plannedChapters;
+
     @Column(name = "word_count", nullable = false)
     private Long wordCount = 0L;
 
@@ -133,6 +142,14 @@ public class Novel {
 
     public void setTargetWords(Integer targetWords) {
         this.targetWords = targetWords;
+    }
+
+    public Integer getPlannedChapters() {
+        return plannedChapters;
+    }
+
+    public void setPlannedChapters(Integer plannedChapters) {
+        this.plannedChapters = plannedChapters;
     }
 
     public Long getWordCount() {

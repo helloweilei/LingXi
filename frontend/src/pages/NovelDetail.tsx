@@ -221,6 +221,7 @@ export default function NovelDetail() {
               <NovelOutlinesTab
                 novelId={novelId}
                 targetWords={novel.targetWords ?? null}
+                plannedChapters={novel.plannedChapters ?? null}
                 onChanged={() => {
                   // 正文生成后同步刷新作品字数统计与章节列表
                   load();

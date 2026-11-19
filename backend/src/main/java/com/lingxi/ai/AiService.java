@@ -454,11 +454,9 @@ public class AiService {
         // 仅"续写"模式才带入本章已有内容；重写模式必须忽略它，否则会从旧稿接着写
         String currentTail = appendExisting ? tail(chapter.getContent(), 1200) : "";
 
-        // 全书章节总数：显式传入优先；否则以「规划条数」为准（大纲先行，章节由规划落地）
+        // 全书章节总数：唯一口径见 effectiveTotalChapters（显式传入 > 计划完结章数 > 规划行数 > 章节数）
         long planned = chapterOutlineRepository.findByNovelIdOrderByChapterOrderAsc(novel.getId()).size();
-        long total = totalChapters != null && totalChapters > 0
-                ? totalChapters
-                : (planned > 0 ? planned : chapterRepository.countByNovelIdAndDeletedFalse(novel.getId()));
+        int total = effectiveTotalChapters(novel, totalChapters, planned);
         boolean isFinalChapter = total > 0 && chapter.getChapterOrder() >= total;
 
         StringBuilder prompt = new StringBuilder(baseContext(novel));
@@ -897,10 +895,9 @@ public class AiService {
             String authorNote) {
         Novel novel = novelService.loadOwned(novelId, user);
         ChapterOutline outline = loadOutline(novelId, outlineId);
-        // 全书总章节数：显式传入优先；否则以规划行数为准（大纲先行，章节由规划落地）
-        int total = totalChapters != null && totalChapters > 0
-                ? totalChapters
-                : chapterOutlineRepository.findByNovelIdOrderByChapterOrderAsc(novel.getId()).size();
+        // 全书总章数：唯一口径见 effectiveTotalChapters（显式传入 > 计划完结章数 > 规划行数）
+        int total = effectiveTotalChapters(novel, totalChapters,
+                chapterOutlineRepository.findByNovelIdOrderByChapterOrderAsc(novel.getId()).size());
         boolean isFinalChapter = isFinalPlannedChapter(outline, total);
         // 该规划若已落地章节，带着已有正文让规划更贴合
         String existingContent = null;
@@ -1047,6 +1044,27 @@ public class AiService {
     static boolean isFinalPlannedChapter(ChapterOutline outline, int totalChapters) {
         return outline != null && outline.getChapterOrder() != null
                 && totalChapters > 0 && outline.getChapterOrder() >= totalChapters;
+    }
+
+    /**
+     * 生效的全书总章数——进度感知、临近收线指令与终章判定的**唯一口径**：
+     * 显式传入（自动流水线任务参数）&gt; 作品的「计划完结章数」&gt; 当前规划行数 &gt; 已有章节数。
+     *
+     * 历史事故：以规划行数兜底时，边写边加规划行会让总章数随之漂移——AI 永远认为
+     * 「还剩很多章」，收线指令（剩余≤2/≤5 章）与终章判定永不触发，几十万字无法完结。
+     * 作者在作品设置里锁定「计划完结章数」后即不再漂移。
+     */
+    int effectiveTotalChapters(Novel novel, Integer explicit, long plannedRows) {
+        if (explicit != null && explicit > 0) {
+            return explicit;
+        }
+        if (novel.getPlannedChapters() != null && novel.getPlannedChapters() > 0) {
+            return novel.getPlannedChapters();
+        }
+        if (plannedRows > 0) {
+            return (int) plannedRows;
+        }
+        return (int) chapterRepository.countByNovelIdAndDeletedFalse(novel.getId());
     }
 
     /**

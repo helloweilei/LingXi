@@ -69,6 +69,7 @@ public class NovelService {
         novel.setGenre(orDefault(req.genre(), "其他"));
         novel.setStatus("草稿");
         novel.setTargetWords(req.targetWords());
+        novel.setPlannedChapters(normalizePlanned(req.plannedChapters()));
         novel.setOutline("");
         novel.setCoverColor(pickCover(req.coverColor()));
         novel.setLanguageStyle(req.languageStyle());
@@ -98,6 +99,10 @@ public class NovelService {
         }
         if (req.targetWords() != null) {
             novel.setTargetWords(req.targetWords());
+        }
+        if (req.plannedChapters() != null) {
+            // 计划完结章数：传 0/负数视为清除设定（回到「按规划行数推断」的旧行为）
+            novel.setPlannedChapters(normalizePlanned(req.plannedChapters()));
         }
         if (req.coverColor() != null) {
             novel.setCoverColor(req.coverColor());
@@ -168,16 +173,21 @@ public class NovelService {
         return value == null ? fallback : value;
     }
 
+    /** 计划完结章数规范化：null 或 ≤0 视为未设定（null），避免出现 0 或负数的脏数据 */
+    private static Integer normalizePlanned(Integer v) {
+        return v == null || v <= 0 ? null : v;
+    }
+
     private static VO toVO(Novel n, Long chapterCount) {
         return new VO(n.getId(), n.getTitle(), n.getDescription(), n.getGenre(), n.getStatus(),
-                n.getTargetWords(), n.getWordCount(), n.getCoverColor(), n.getCoverUrl(), n.getLanguageStyle(),
-                chapterCount, n.getCreatedAt(), n.getUpdatedAt());
+                n.getTargetWords(), n.getPlannedChapters(), n.getWordCount(), n.getCoverColor(), n.getCoverUrl(),
+                n.getLanguageStyle(), chapterCount, n.getCreatedAt(), n.getUpdatedAt());
     }
 
     private static DetailVO toDetailVO(Novel n, Long chapterCount) {
         return new DetailVO(n.getId(), n.getTitle(), n.getDescription(), n.getGenre(), n.getStatus(),
-                n.getTargetWords(), n.getWordCount(), n.getCoverColor(), n.getCoverUrl(), n.getOutline(),
-                n.getLanguageStyle(), n.getCoverPrompt(), n.getAuthorName(),
+                n.getTargetWords(), n.getPlannedChapters(), n.getWordCount(), n.getCoverColor(), n.getCoverUrl(),
+                n.getOutline(), n.getLanguageStyle(), n.getCoverPrompt(), n.getAuthorName(),
                 chapterCount, n.getCreatedAt(), n.getUpdatedAt());
     }
 }

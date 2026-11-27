@@ -52,8 +52,6 @@ public class IdeaGuideService {
                     List.of("男频热血粉", "女频甜宠党", "泛科幻读者", "全年龄", "悬疑推理迷", "二次元")),
             new GuideDtos.Question("conflict", "核心冲突", "最能驱动故事的核心冲突是什么？（也可自行填写）",
                     List.of("复仇", "成长", "解密", "救赎", "逆袭", "守护", "权谋", "生存")),
-            new GuideDtos.Question("length", "篇幅期望", "预计篇幅多大？（也可自行填写）",
-                    List.of("短篇10万字内", "中篇30-50万", "长篇百万+", "连载不限")),
             new GuideDtos.Question("words", "目标字数", "全书大概想写多少字？可选下方档位，也可直接填确切数字（如「50万」「100万字」「8000字」）",
                     List.of("10万", "30万", "50万", "100万", "200万", "不设上限")),
             new GuideDtos.Question("platform", "目标平台", "打算发到哪些平台？（这也影响节奏与爽点设计，也可自行填写）",
@@ -61,7 +59,7 @@ public class IdeaGuideService {
 
     private static final Map<String, String> FIELD_LABEL = Map.of(
             "genre", "题材", "tone", "基调", "audience", "目标读者",
-            "conflict", "核心冲突", "length", "篇幅期望", "words", "目标字数",
+            "conflict", "核心冲突", "words", "目标字数",
             "platform", "目标平台");
 
     /** 未指定字数时的默认目标（30 万字） */
@@ -106,24 +104,30 @@ public class IdeaGuideService {
         }
         repository.save(intent);
         GuideDtos.Question first = hasSeed ? null : SCRIPT.get(0);
-        return new GuideDtos.GuideStartVO(intent.getId(), hasSeed ? "seed" : "guided", first);
+        return new GuideDtos.GuideStartVO(intent.getId(), hasSeed ? "seed" : "guided", first, SCRIPT);
     }
 
     public GuideDtos.AnswerVO answer(User user, Long id, String answer) {
+        return answer(user, id, answer, null);
+    }
+
+    public GuideDtos.AnswerVO answer(User user, Long id, String answer, Integer fieldIndex) {
         CreativeIntent intent = loadOwned(id, user);
         Map<String, String> answers = readAnswers(intent.getSeedJson());
         if (answers.containsKey("seed")) {
             return new GuideDtos.AnswerVO(null, true, SCRIPT.size(), SCRIPT.size());
         }
-        int step = answers.size();
-        if (step >= SCRIPT.size()) {
-            return new GuideDtos.AnswerVO(null, true, step, SCRIPT.size());
+        int index = fieldIndex != null && fieldIndex >= 0 && fieldIndex < SCRIPT.size()
+                ? fieldIndex
+                : firstMissingQuestionIndex(answers);
+        if (index >= SCRIPT.size()) {
+            return new GuideDtos.AnswerVO(null, true, SCRIPT.size(), SCRIPT.size());
         }
-        GuideDtos.Question q = SCRIPT.get(step);
+        GuideDtos.Question q = SCRIPT.get(index);
         answers.put(q.field(), answer == null ? "" : answer.trim());
         intent.setSeedJson(writeJson(answers));
         repository.save(intent);
-        int next = answers.size();
+        int next = index + 1;
         if (next >= SCRIPT.size()) {
             return new GuideDtos.AnswerVO(null, true, next, SCRIPT.size());
         }
@@ -175,10 +179,10 @@ public class IdeaGuideService {
         // 种子模式无问答进度；引导模式按已答数定位下一题（供"继续未完成的问答"恢复现场）
         boolean guided = !answers.containsKey("seed");
         int total = SCRIPT.size();
-        int step = guided ? Math.min(answers.size(), total) : total;
+        int step = guided ? completedQuestionCount(answers) : total;
         GuideDtos.Question next = guided && step < total ? SCRIPT.get(step) : null;
         return new GuideDtos.GuideStateVO(intent.getStatus(), answers.get("seed"), answers,
-                proposals, intent.getSelectedId(), step, total, next);
+                proposals, intent.getSelectedId(), step, total, next, SCRIPT);
     }
 
     /**
@@ -217,11 +221,11 @@ public class IdeaGuideService {
         String title = str(p, "title", "未命名新书");
         String premise = str(p, "premise", "");
         Map<String, String> answers = readAnswers(intent.getSeedJson());
-        // 目标字数：优先取用户填写的「确切字数」，没有则按篇幅期望档位推导
+        // 目标字数由第 5 题统一确定；篇幅由目标字数自动换算为短/中/长
         Integer exactWords = parseExactWords(answers.get("words"));
         int targetWords = exactWords != null
                 ? exactWords
-                : deriveTarget(answers.getOrDefault("length", ""));
+                : deriveTarget(answers.getOrDefault("words", ""));
         NovelDtos.CreateReq createReq = new NovelDtos.CreateReq(
                 title, limit(premise, 1000), limit(answers.getOrDefault("genre", ""), 30), targetWords, null, null,
                 null);
@@ -282,6 +286,26 @@ public class IdeaGuideService {
     private CreativeIntent loadOwned(Long id, User user) {
         return repository.findByIdAndUserId(id, user.getId())
                 .orElseThrow(() -> new BizException(404, "引导会话不存在", 404));
+    }
+
+    private int firstMissingQuestionIndex(Map<String, String> answers) {
+        for (int i = 0; i < SCRIPT.size(); i++) {
+            if (!answers.containsKey(SCRIPT.get(i).field())) {
+                return i;
+            }
+        }
+        return SCRIPT.size();
+    }
+
+    private int completedQuestionCount(Map<String, String> answers) {
+        int count = 0;
+        for (GuideDtos.Question question : SCRIPT) {
+            if (!answers.containsKey(question.field())) {
+                break;
+            }
+            count++;
+        }
+        return count;
     }
 
     private Map<String, String> readAnswers(String json) {
@@ -373,6 +397,9 @@ public class IdeaGuideService {
      * 这样问答模式下用户既能选粗档，也能直接写具体字数。
      */
     static int deriveTarget(String length) {
+        if (length != null && length.contains("不设上限")) {
+            return 10_000_000;
+        }
         Integer exact = parseExactWords(length);
         if (exact != null) {
             return exact;
@@ -390,6 +417,16 @@ public class IdeaGuideService {
             return 300000;
         }
         return DEFAULT_TARGET_WORDS;
+    }
+
+    static String deriveLength(int targetWords) {
+        if (targetWords <= 50_000) {
+            return "短篇";
+        }
+        if (targetWords <= 200_000) {
+            return "中篇";
+        }
+        return "长篇";
     }
 
     /** 从自然语言中解析确切字数，支持「50万」「100万字」「8000字」「120w」「二十万」等写法；无法解析返回 null */
@@ -481,6 +518,11 @@ public class IdeaGuideService {
         sb.append("以下是用户填写的创作偏好，请基于它们策划 3 套差异化、可落地的原创小说方案：\n");
         answers.forEach(
                 (k, v) -> sb.append("- ").append(FIELD_LABEL.getOrDefault(k, k)).append("：").append(v).append("\n"));
+        Integer exactWords = parseExactWords(answers.get("words"));
+        int targetWords = exactWords != null
+                ? exactWords
+                : deriveTarget(answers.getOrDefault("words", ""));
+        sb.append("- 自动篇幅：").append(deriveLength(targetWords)).append("（根据目标字数推导）\n");
         sb.append(
                 """
                         【要求】

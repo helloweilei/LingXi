@@ -22,13 +22,13 @@ public final class GuideDtos {
     public record StartReq(String seed) {
     }
 
-    public record AnswerReq(String answer) {
+    public record AnswerReq(String answer, Integer fieldIndex) {
     }
 
     public record SelectReq(int proposalIndex) {
     }
 
-    public record GuideStartVO(Long intentId, String mode, Question firstQuestion) {
+    public record GuideStartVO(Long intentId, String mode, Question firstQuestion, List<Question> questions) {
     }
 
     public record AnswerVO(Question question, boolean done, int step, int total) {
@@ -50,7 +50,7 @@ public final class GuideDtos {
      */
     public record GuideStateVO(String status, String seed, Map<String, String> answers,
                                List<ProposalVO> proposals, Integer selectedId,
-                               int step, int total, Question nextQuestion) {
+                               int step, int total, Question nextQuestion, List<Question> questions) {
     }
 
     public record SelectResult(Long novelId) {

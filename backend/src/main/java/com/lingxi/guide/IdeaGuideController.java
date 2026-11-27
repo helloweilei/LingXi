@@ -46,7 +46,7 @@ public class IdeaGuideController {
     public ApiResponse<GuideDtos.AnswerVO> answer(@AuthenticationPrincipal User user,
                                                   @PathVariable Long id,
                                                   @RequestBody GuideDtos.AnswerReq req) {
-        return ApiResponse.ok(guideService.answer(user, id, req.answer()));
+        return ApiResponse.ok(guideService.answer(user, id, req.answer(), req.fieldIndex()));
     }
 
     @GetMapping("/{id}")

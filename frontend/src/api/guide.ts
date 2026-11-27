@@ -23,6 +23,7 @@ export interface StartResp {
   intentId: number;
   mode: 'guided' | 'seed';
   firstQuestion?: Question;
+  questions: Question[];
 }
 
 export interface AnswerResp {
@@ -44,6 +45,8 @@ export interface GuideState {
   total: number;
   /** 下一道待答题（全部答完时为 null/undefined） */
   nextQuestion?: Question | null;
+  /** 后端当前定义的完整问题列表；界面导航以此为准 */
+  questions: Question[];
 }
 
 /** 历史引导会话摘要（首页「历史方案」入口） */
@@ -67,7 +70,8 @@ export interface IntentSummary {
 
 export const guideApi = {
   start: (seed?: string) => post<StartResp>('/guide/start', seed ? { seed } : {}),
-  answer: (id: number, answer: string) => post<AnswerResp>(`/guide/${id}/answer`, { answer }),
+  answer: (id: number, answer: string, fieldIndex?: number) =>
+    post<AnswerResp>(`/guide/${id}/answer`, { answer, fieldIndex: fieldIndex ?? null }),
   get: (id: number) => get<GuideState>(`/guide/${id}`),
   /** 历史引导会话列表 */
   history: (limit = 20) => get<IntentSummary[]>(`/guide/intents?limit=${limit}`),

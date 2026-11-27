@@ -36,7 +36,10 @@ export default function Guide() {
   const [mode, setMode] = useState<'guided' | 'seed' | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const [step, setStep] = useState(0);
-  const [total, setTotal] = useState(7);
+  const [total, setTotal] = useState(6);
+  const [questions, setQuestions] = useState<Question[]>([]);
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
   const [input, setInput] = useState('');
   const [seedText, setSeedText] = useState('');
   const [generating, setGenerating] = useState(false);
@@ -51,7 +54,11 @@ export default function Guide() {
       setIntentId(r.intentId);
       setMode(r.mode);
       setQuestion(r.firstQuestion ?? null);
+      setQuestions(r.questions);
+      setTotal(r.questions.length);
       setStep(0);
+      setCurrentIndex(0);
+      setAnswers({});
       setProposals([]);
     } catch (e: any) {
       message.error(e?.message ?? '启动失败');
@@ -70,6 +77,8 @@ export default function Guide() {
       const r = await guideApi.start(seedText.trim());
       setIntentId(r.intentId);
       setMode(r.mode);
+      setQuestions(r.questions);
+      setTotal(r.questions.length);
       setStep(0);
       setProposals([]);
       setGenerating(true);
@@ -90,14 +99,18 @@ export default function Guide() {
     }
     setBusy(true);
     try {
-      const r = await guideApi.answer(intentId, a);
+      const r = await guideApi.answer(intentId, a, currentIndex);
       setStep(r.step);
       setTotal(r.total);
       setInput('');
+      setAnswers((prev) => ({ ...prev, [question.field]: a }));
       if (r.done) {
         setQuestion(null);
       } else if (r.question) {
         setQuestion(r.question);
+        const index = questions.findIndex((item) => item.field === r.question?.field);
+        setCurrentIndex(index >= 0 ? index : r.step);
+        setInput(answers[r.question.field] ?? '');
       }
     } catch (e: any) {
       message.error(e?.message ?? '提交失败');
@@ -113,7 +126,9 @@ export default function Guide() {
       const s: GuideState = await guideApi.get(intentId);
       setProposals(s.proposals ?? []);
       setStep(s.step ?? 0);
-      setTotal(s.total ?? 7);
+      const currentQuestions = s.questions ?? [];
+      setQuestions(currentQuestions);
+      setTotal(s.total ?? currentQuestions.length);
     } catch (e: any) {
       message.error(e?.message ?? '获取方案失败');
     }
@@ -127,7 +142,10 @@ export default function Guide() {
         const s: GuideState = await guideApi.get(id);
         setIntentId(id);
         setStep(s.step ?? 0);
-        setTotal(s.total ?? 7);
+        const currentQuestions = s.questions ?? [];
+        setQuestions(currentQuestions);
+        setTotal(s.total ?? currentQuestions.length);
+        setAnswers(s.answers ?? {});
         setProposals(s.proposals ?? []);
         setSeedText(s.seed ?? '');
         if (s.proposals?.length) {
@@ -139,7 +157,9 @@ export default function Guide() {
         } else if (s.nextQuestion) {
           setMode('guided');
           setQuestion(s.nextQuestion);
-          setInput('');
+          const index = currentQuestions.findIndex((item) => item.field === s.nextQuestion?.field);
+          setCurrentIndex(index >= 0 ? index : s.step);
+          setInput(s.answers[s.nextQuestion.field] ?? '');
           message.info(`已继续上次进度（第 ${(s.step ?? 0) + 1} 问）`);
         } else if (s.seed) {
           // 种子模式：答案已就绪，可直接生成方案
@@ -195,8 +215,21 @@ export default function Guide() {
     setSeedText('');
     setGenerating(false);
     setStep(0);
+    setCurrentIndex(0);
+    setAnswers({});
     // 清掉 URL 上的 intentId，避免 restart 后又被自动恢复
     setSearchParams({}, { replace: true });
+  };
+
+  const goPrevious = () => {
+    if (currentIndex <= 0) return;
+    const index = currentIndex - 1;
+    const prevQuestion = questions[index];
+    if (!prevQuestion) return;
+    setCurrentIndex(index);
+    setStep(index);
+    setQuestion(prevQuestion);
+    setInput(answers[prevQuestion.field] ?? '');
   };
 
   return (
@@ -219,7 +252,7 @@ export default function Guide() {
             <Card hoverable onClick={beginGuided} style={{ height: '100%' }}>
               <h3>从零开始（问答引导）</h3>
               <p className="muted">
-                还不确定写什么？回答 7 个关于题材、基调、读者、冲突、篇幅、字数、平台的小问题，AI 帮你策划多套原创方案。
+                还不确定写什么？回答 6 个关于题材、基调、读者、冲突、目标字数、平台的小问题，AI 帮你策划多套原创方案。
               </p>
             </Card>
           </Col>
@@ -291,9 +324,16 @@ export default function Guide() {
             placeholder="写下你的想法，或点击上方快捷选项……"
             onPressEnter={submitAnswer}
           />
-          <Button type="primary" style={{ marginTop: 12 }} loading={busy} onClick={submitAnswer}>
-            下一步
-          </Button>
+          <Space style={{ marginTop: 12 }}>
+            {currentIndex > 0 && (
+              <Button onClick={goPrevious} disabled={busy}>
+                上一题
+              </Button>
+            )}
+            <Button type="primary" loading={busy} onClick={submitAnswer}>
+              下一步
+            </Button>
+          </Space>
         </Card>
       )}
 

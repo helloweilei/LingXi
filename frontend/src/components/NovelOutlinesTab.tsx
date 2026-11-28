@@ -131,6 +131,7 @@ export default function OutlineTab({
   const [suggNew, setSuggNew] = useState<(ForeshadowNewSuggest & { checked: boolean })[]>([]);
   const [suggResolved, setSuggResolved] = useState<(ForeshadowResolvedSuggest & { checked: boolean })[]>([]);
   const [suggApplying, setSuggApplying] = useState(false);
+  const suggModalResolver = useRef<(() => void) | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -382,7 +383,7 @@ export default function OutlineTab({
     suggest: ForeshadowSuggest,
     chapterLabel: string,
     chapterOrder: number | null,
-  ) => {
+  ) => new Promise<void>((resolve) => {
     const newItems = suggest.newItems.map((n) => ({ ...n, checked: true }));
     const resolved = suggest.resolved.map((r) => ({
       ...r,
@@ -390,24 +391,67 @@ export default function OutlineTab({
       resolvedOrder: r.resolvedOrder ?? chapterOrder,
     }));
     if (newItems.length === 0 && resolved.length === 0) {
+      resolve();
       return;
     }
+    suggModalResolver.current = resolve;
     setSuggChapter(chapterLabel);
     setSuggNew(newItems);
     setSuggResolved(resolved);
     setSuggOpen(true);
+  });
+
+  const closeSuggestModal = () => {
+    setSuggOpen(false);
+    suggModalResolver.current?.();
+    suggModalResolver.current = null;
   };
 
-  /** 静默请求记账建议：网络层失败也降级为 null，绝不打扰生成主流程 */
+  /** 请求记账建议：失败时提示用户，但不阻断正文生成流程 */
   const fetchSuggest = async (chapterId: number | null | undefined) => {
     if (!chapterId) {
       return null;
     }
     try {
       return await foreshadowApi.suggest(novelId, chapterId);
-    } catch {
+    } catch (e: any) {
+      message.warning(e?.message ?? "伏笔建议生成失败，可稍后在账本中手动维护");
       return null;
     }
+  };
+
+  const askToGenerateForeshadows = (item: ChapterOutlineItem) =>
+    new Promise<boolean>((resolve) => {
+      Modal.confirm({
+        title: "生成本章伏笔建议？",
+        content: `第 ${item.chapterOrder} 章《${item.chapterTitle}》正文已生成，是否分析并生成伏笔记账建议？`,
+        okText: "生成建议",
+        cancelText: "暂不需要",
+        onOk: () => resolve(true),
+        onCancel: () => resolve(false),
+      });
+    });
+
+  const promptForeshadowsForChapter = async (
+    chapterId: number | null | undefined,
+    item: ChapterOutlineItem,
+  ) => {
+    if (!(await askToGenerateForeshadows(item))) {
+      return;
+    }
+    const suggest = await fetchSuggest(chapterId);
+    if (!suggest) {
+      return;
+    }
+    if (suggest.newItems.length === 0 && suggest.resolved.length === 0) {
+      message.info("本章暂未发现需要登记或回收的伏笔");
+      return;
+    }
+    await openSuggestModal(
+      suggest,
+      `第${item.chapterOrder}章《${item.chapterTitle}》`,
+      item.chapterOrder,
+    );
   };
 
   /** 应用勾选的建议：新伏笔逐条登记、回收逐条标记 RESOLVED；完成后刷新账本角标 */
@@ -429,8 +473,8 @@ export default function OutlineTab({
         n++;
       }
       message.success(n > 0 ? `伏笔记账完成：已写入 ${n} 条` : "未选择任何建议");
-      setSuggOpen(false);
       await loadForeshadows();
+      closeSuggestModal();
     } catch (e: any) {
       message.error(e?.message ?? "记账失败，请到伏笔账本手动处理");
     } finally {
@@ -640,11 +684,7 @@ export default function OutlineTab({
         (await outlineApi.list(novelId)).find((x) => x.outlineId === item.outlineId)?.chapterId ?? null;
       setLastWrittenId(freshId);
       onChanged?.();
-      // 半自动伏笔记账：本章写完后请求 AI 建议（静默，仅确有建议时弹确认卡）
-      const suggest = await fetchSuggest(freshId);
-      if (suggest) {
-        openSuggestModal(suggest, `第${item.chapterOrder}章《${item.chapterTitle}》`, item.chapterOrder);
-      }
+      await promptForeshadowsForChapter(freshId, item);
     } catch (e: any) {
       message.error(e?.message ?? "生成失败");
     } finally {
@@ -682,6 +722,7 @@ export default function OutlineTab({
     setWriteText("");
     setWritingId(-1);
     let done = 0;
+    let fresh = items;
     try {
       for (const it of targets) {
         done++;
@@ -697,43 +738,16 @@ export default function OutlineTab({
             onDelta: (d) => setWriteText((t) => t + d),
           },
         );
+        fresh = await outlineApi.list(novelId);
+        setItems(fresh);
+        const chapterId = fresh.find((x) => x.outlineId === it.outlineId)?.chapterId ?? null;
+        if (chapterId) {
+          setLastWrittenId(chapterId);
+        }
+        onChanged?.();
+        await promptForeshadowsForChapter(chapterId, it);
       }
       message.success("正文已全部生成并保存");
-      const fresh = await outlineApi.list(novelId);
-      setItems(fresh);
-      setLastWrittenId(
-        fresh.find((x) => x.outlineId === targets[targets.length - 1]?.outlineId)?.chapterId ?? null,
-      );
-      onChanged?.();
-      // 半自动伏笔记账：整批写完后逐章收集建议，合并为一张确认卡（静默失败，不阻断）
-      const hide = message.loading("正在分析伏笔记账建议…", 0);
-      const mergedNew: (ForeshadowNewSuggest & { checked: boolean })[] = [];
-      const mergedResolved: (ForeshadowResolvedSuggest & { checked: boolean })[] = [];
-      const seenIds = new Set<number>();
-      for (const it of targets) {
-        const s = await fetchSuggest(fresh.find((x) => x.outlineId === it.outlineId)?.chapterId);
-        if (!s) {
-          continue;
-        }
-        s.newItems.forEach((n) => mergedNew.push({ ...n, checked: true }));
-        s.resolved.forEach((r) => {
-          if (!seenIds.has(r.id)) {
-            seenIds.add(r.id);
-            mergedResolved.push({
-              ...r,
-              checked: true,
-              resolvedOrder: r.resolvedOrder ?? it.chapterOrder,
-            });
-          }
-        });
-      }
-      hide();
-      if (mergedNew.length > 0 || mergedResolved.length > 0) {
-        setSuggChapter(`本次批量生成的 ${targets.length} 章`);
-        setSuggNew(mergedNew);
-        setSuggResolved(mergedResolved);
-        setSuggOpen(true);
-      }
     } catch (e: any) {
       message.error(`第${done} 章生成失败：${e?.message ?? "AI 服务暂时不可用"}`);
     } finally {
@@ -1423,7 +1437,7 @@ export default function OutlineTab({
       <Modal
         title={suggChapter ? `伏笔记账建议 · ${suggChapter}` : "伏笔记账建议"}
         open={suggOpen}
-        onCancel={() => setSuggOpen(false)}
+        onCancel={closeSuggestModal}
         onOk={applySuggest}
         okButtonProps={{ disabled: suggApplying }}
         confirmLoading={suggApplying}
